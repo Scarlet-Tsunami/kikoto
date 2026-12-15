@@ -54,11 +54,17 @@ type Options struct {
 	// Proxy routes every request through an operator-configured forward
 	// proxy parsed by ParseProxyURL. The proxy endpoint keeps the configured
 	// private-address exception; destination URLs and redirects are still
-	// validated here. Destination DNS is validated locally and proxies receive
-	// numeric addresses, preserving the address boundary and DNS pinning.
+	// validated here. By default, destination DNS is validated locally and
+	// proxies receive numeric addresses, preserving DNS pinning.
+	// ProxyRemoteDNS is a narrow exception for fixed, explicitly configured
+	// public origins: the original hostname is sent to CONNECT/SOCKS for the
+	// trusted proxy to resolve. It requires Proxy and exact destinations only;
+	// the proxy must enforce its own public-egress policy. Never enable it for
+	// user-controlled destinations or sources.
 	// Credentials set programmatically in Proxy.User authenticate to the
 	// proxy; the endpoint itself must still pass ParseProxyURL.
-	Proxy *url.URL
+	Proxy          *url.URL
+	ProxyRemoteDNS bool
 }
 
 type Policy struct {
@@ -73,6 +79,7 @@ type Policy struct {
 	headerTimeout       time.Duration
 	proxy               *url.URL
 	proxyEndpoint       string
+	proxyRemoteDNS      bool
 	// bypass names destinations a proxied policy dials directly.
 	bypass ProxyBypass
 }
@@ -240,6 +247,21 @@ func NewPolicy(destinations []Destination, options Options) (*Policy, error) {
 	}
 	if len(policy.origins) == 0 && !policy.allowPublicOrigins && len(policy.allowedHostPatterns) == 0 {
 		return nil, violation("outbound destination allowlist is empty")
+	}
+	if options.ProxyRemoteDNS {
+		if policy.proxy == nil || len(policy.origins) == 0 || policy.allowPublicOrigins || len(policy.allowedHostPatterns) != 0 {
+			return nil, violation("proxy-side DNS requires a proxy and exact destination origins")
+		}
+		for endpoint, rule := range policy.endpoints {
+			host, _, splitErr := net.SplitHostPort(endpoint)
+			if splitErr != nil || rule.allowPrivate {
+				return nil, violation("proxy-side DNS requires public hostname destinations")
+			}
+			if _, parseErr := netip.ParseAddr(host); parseErr == nil {
+				return nil, violation("proxy-side DNS requires hostname destinations")
+			}
+		}
+		policy.proxyRemoteDNS = true
 	}
 	return policy, nil
 }
