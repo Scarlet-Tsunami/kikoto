@@ -43,11 +43,11 @@ func (p *Policy) dialDestination(ctx context.Context, network string, address st
 	defer cancel()
 	// The built-in DLsite policy may delegate DNS to its explicitly configured
 	// proxy. Exact-origin and redirect checks still run before this dial; the
-	// proxy is the trusted resolver/egress boundary in this mode. If a CIDR
-	// bypass is configured, resolve locally so address-based bypass matching
-	// and DNS pinning keep their existing guarantees.
+	// proxy is the trusted resolver/egress boundary in this mode. The DLsite
+	// origins are fixed public hostnames, so IP/CIDR bypass entries cannot
+	// authorize a private destination; hostname bypasses are still honored.
 	bypassHost := p.bypass.matchesHost(host)
-	if p.proxyRemoteDNS && !bypassHost && !p.bypass.hasAddressRules() {
+	if p.proxyRemoteDNS && !bypassHost {
 		target := net.JoinHostPort(host, port)
 		if p.proxy.Scheme == "socks5h" || p.proxy.Scheme == "http" || p.proxy.Scheme == "https" {
 			if p.proxy.Scheme == "socks5h" {
