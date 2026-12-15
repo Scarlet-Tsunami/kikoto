@@ -50,10 +50,15 @@ default clients and transports elsewhere
 - When an untrusted hostname is allowed, validate all resolved addresses and
   connect to the same validated address to close DNS-rebinding time-of-check /
   time-of-use gaps.
-- Preserve these checks when a proxy is configured. Resolve locally and send
-  only the validated numeric destination through CONNECT or SOCKS, retaining
-  the original HTTP Host and HTTPS certificate verification. A proxy's private
-  endpoint exception grants no additional destination permission.
+- Preserve these checks when a proxy is configured. By default, resolve
+  locally and send only the validated numeric destination through CONNECT or
+  SOCKS, retaining the original HTTP Host and HTTPS certificate verification.
+  The built-in DLsite client is the sole exception: its fixed, exact public
+  origins may send their hostnames through an operator-configured proxy for
+  proxy-side DNS. That proxy is a trusted egress boundary and must enforce
+  public-destination restrictions itself. This mode is not available to
+  user-configured remote sources, compatibility hostnames, or private origins.
+  A proxy's private endpoint exception grants no additional destination permission.
 - Bound connection and response time, metadata body size, media destination
   size, concurrency, and retry count. Stream large bodies instead of buffering
   them.
