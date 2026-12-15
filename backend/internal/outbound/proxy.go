@@ -41,12 +41,26 @@ func (p *Policy) dialDestination(ctx context.Context, network string, address st
 	}
 	dialCtx, cancel := context.WithTimeout(ctx, p.connectTimeout)
 	defer cancel()
+	// The built-in DLsite policy may delegate DNS to its explicitly configured
+	// proxy. Exact-origin and redirect checks still run before this dial; the
+	// proxy is the trusted resolver/egress boundary in this mode. If a CIDR
+	// bypass is configured, resolve locally so address-based bypass matching
+	// and DNS pinning keep their existing guarantees.
+	bypassHost := p.bypass.matchesHost(host)
+	if p.proxyRemoteDNS && !bypassHost && !p.bypass.hasAddressRules() {
+		target := net.JoinHostPort(host, port)
+		if p.proxy.Scheme == "socks5h" || p.proxy.Scheme == "http" || p.proxy.Scheme == "https" {
+			if p.proxy.Scheme == "socks5h" {
+				return p.dialSOCKS(dialCtx, network, target)
+			}
+			return p.dialHTTPTunnel(dialCtx, network, target)
+		}
+	}
 	addresses, err := p.validatedAddresses(dialCtx, host, rule)
 	if err != nil {
 		return nil, err
 	}
 	// A bypassed destination connects directly to the address validated above.
-	bypassHost := p.bypass.matchesHost(host)
 	var lastErr error
 	for _, resolved := range addresses {
 		if network == "tcp4" && !resolved.Is4() || network == "tcp6" && !resolved.Is6() {
