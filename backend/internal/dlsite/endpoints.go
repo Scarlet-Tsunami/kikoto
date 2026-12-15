@@ -41,7 +41,10 @@ func (e Endpoints) Policy(proxy *url.URL) (*outbound.Policy, error) {
 	return outbound.NewPolicy([]outbound.Destination{
 		{URL: e.webBaseURL},
 		{URL: e.imageBaseURL},
-	}, outbound.Options{Proxy: proxy})
+	}, outbound.Options{
+		Proxy:          proxy,
+		ProxyRemoteDNS: proxy != nil,
+	})
 }
 
 // NewClient creates a client constrained to these endpoint origins when the
