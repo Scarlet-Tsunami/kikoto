@@ -98,6 +98,10 @@ func (b ProxyBypass) matchesHost(host string) bool {
 	return false
 }
 
+func (b ProxyBypass) hasAddressRules() bool {
+	return len(b.prefixes) != 0
+}
+
 func (b ProxyBypass) matchesAddress(address netip.Addr) bool {
 	address = address.Unmap()
 	for _, prefix := range b.prefixes {
