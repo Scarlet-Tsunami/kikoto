@@ -72,10 +72,14 @@ The hardened transport never inherits ambient HTTP proxy variables. A policy
 may instead name one operator-configured forward proxy, optionally with
 credentials; it then dials only that proxy endpoint, with the configured
 private-address exception, while URL, origin, and redirect checks still apply
-to each request. Destination DNS is validated locally, and HTTP(S) CONNECT or
-SOCKS tunnels target the same validated numeric address. Original Host and TLS
-certificate checks are preserved; a configured proxy does not expand a
-destination's private-address permission. The
+to each request. By default, destination DNS is validated locally, and
+HTTP(S) CONNECT or SOCKS tunnels target the same validated numeric address.
+Original Host and TLS certificate checks are preserved. The built-in DLsite
+client has one narrow exception for its fixed, exact public origins: when a
+proxy is configured, it sends the hostname in CONNECT/SOCKS so the proxy
+resolves it. This avoids dependence on the container's DNS path; the configured
+proxy must be trusted to enforce public egress. User-configured sources and
+compatibility destinations retain local DNS validation and numeric pinning. The
 `outbound_proxy_config` setting holds an ordered proxy list, routes for the
 DLsite, remote-source, LLM and ASR, and other scopes, with per-source overrides,
 and a bypass list; a stored configuration without the bypass list uses
