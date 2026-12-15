@@ -51,6 +51,69 @@ func TestPrivateOriginExceptionDoesNotCrossSchemes(t *testing.T) {
 	}
 }
 
+func TestHTTPProxyResolvesBuiltInDestinationHostnameRemotely(t *testing.T) {
+	var connectTarget atomic.Value
+	var lookups atomic.Int32
+	proxyServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		if request.Method != http.MethodConnect {
+			t.Errorf("proxy method = %q, want CONNECT", request.Method)
+		}
+		connectTarget.Store(request.Host)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer proxyServer.Close()
+
+	proxyURL, err := ParseProxyURL(proxyServer.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy, err := NewPolicy([]Destination{{URL: "https://source.test"}}, Options{
+		Proxy: proxyURL, ProxyRemoteDNS: true,
+		Resolver: resolverFunc(func(context.Context, string) ([]net.IPAddr, error) {
+			lookups.Add(1)
+			return nil, errors.New("local DNS must not be used")
+		}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := policy.Client(nil, time.Second)
+	defer client.CloseIdleConnections()
+	_, _ = client.Get("https://source.test/file")
+	if got := connectTarget.Load(); got != "source.test:443" {
+		t.Fatalf("proxy CONNECT target = %v, want original hostname", got)
+	}
+	if lookups.Load() != 0 {
+		t.Fatalf("local DNS lookups = %d, want none", lookups.Load())
+	}
+}
+
+func TestProxyRemoteDNSRequiresExactPublicConfiguredOrigins(t *testing.T) {
+	proxyURL, err := ParseProxyURL("http://127.0.0.1:8080")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name        string
+		destinations []Destination
+		options     Options
+	}{
+		{name: "compatibility origins", destinations: []Destination{{URL: "https://source.test"}}, options: Options{Proxy: proxyURL, ProxyRemoteDNS: true, AllowPublicOrigins: true}},
+		{name: "host patterns", destinations: []Destination{{URL: "https://source.test"}}, options: Options{Proxy: proxyURL, ProxyRemoteDNS: true, AllowedHostPatterns: []string{"*.cdn.test"}}},
+		{name: "private origin", destinations: []Destination{{URL: "https://source.test", AllowPrivate: true}}, options: Options{Proxy: proxyURL, ProxyRemoteDNS: true}},
+		{name: "IP literal", destinations: []Destination{{URL: "https://192.0.2.10"}}, options: Options{Proxy: proxyURL, ProxyRemoteDNS: true}},
+		{name: "no proxy", destinations: []Destination{{URL: "https://source.test"}}, options: Options{ProxyRemoteDNS: true}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := NewPolicy(test.destinations, test.options)
+			if !errors.Is(err, ErrPolicyViolation) {
+				t.Fatalf("NewPolicy error = %v, want policy violation", err)
+			}
+		})
+	}
+}
+
 func TestProxyRejectsNonPublicDestinationAddressesBeforeConnecting(t *testing.T) {
 	for _, scheme := range []string{"http", "https", "socks5", "socks5h"} {
 		for _, addresses := range [][]string{{"127.0.0.1"}, {net.IPv4(169, 254, 1, 1).String()}, {"::1"}, {"2001:db8::1"}, {testfixture.DocumentationIPv4().String(), net.IPv4(10, 0, 0, 1).String()}} {
