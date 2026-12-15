@@ -78,8 +78,11 @@ Original Host and TLS certificate checks are preserved. The built-in DLsite
 client has one narrow exception for its fixed, exact public origins: when a
 proxy is configured, it sends the hostname in CONNECT/SOCKS so the proxy
 resolves it. This avoids dependence on the container's DNS path; the configured
-proxy must be trusted to enforce public egress. User-configured sources and
-compatibility destinations retain local DNS validation and numeric pinning. The
+proxy must be trusted to enforce public egress. Hostname bypass entries
+are still honored; IP/CIDR bypass entries are not evaluated for these fixed
+public DLsite hostnames because doing so would require the local DNS lookup
+this mode avoids. User-configured sources and compatibility destinations
+retain local DNS validation and numeric pinning. The
 `outbound_proxy_config` setting holds an ordered proxy list, routes for the
 DLsite, remote-source, LLM and ASR, and other scopes, with per-source overrides,
 and a bypass list; a stored configuration without the bypass list uses
